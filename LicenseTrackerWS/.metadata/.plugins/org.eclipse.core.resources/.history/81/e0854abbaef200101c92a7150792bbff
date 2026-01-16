@@ -1,0 +1,23 @@
+package com.prodapt.licencetracker.ai.dto;
+
+public class AISummaryRequestDTO {
+
+    private String prompt;   // user question
+    private String month;    // optional (e.g. "JULY")
+
+    public String getPrompt() {
+        return prompt;
+    }
+
+    public void setPrompt(String prompt) {
+        this.prompt = prompt;
+    }
+
+    public String getMonth() {
+        return month;
+    }
+
+    public void setMonth(String month) {
+        this.month = month;
+    }
+}

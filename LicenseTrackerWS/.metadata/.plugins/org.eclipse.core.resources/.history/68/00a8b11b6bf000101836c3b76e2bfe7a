@@ -1,0 +1,84 @@
+package com.prodapt.licencetracker.ai.service;
+
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.stereotype.Service;
+
+import com.prodapt.licencetracker.assignment.entity.Assignment;
+import com.prodapt.licencetracker.license.entity.License;
+
+@Service
+public class AISummaryService {
+
+	public String generateSummary(
+	        List<License> licenses,
+	        List<Assignment> assignments,
+	        AISummaryRequestDTO request
+	) {
+
+	    LocalDate today = LocalDate.now();
+	    StringBuilder chat = new StringBuilder();
+
+	    chat.append("Here is your license compliance summary");
+	    if (request.getMonth() != null)
+	        chat.append(" for ").append(request.getMonth());
+	    chat.append(":\n\n");
+
+	    int totalExpiring = 0;
+	    int totalExpired = 0;
+
+	    Map<String, Integer> vendorExpiring = new HashMap<>();
+
+	    for (License lic : licenses) {
+
+	        if (lic.getValidTo() == null) continue;
+
+	        long daysLeft = ChronoUnit.DAYS.between(today, lic.getValidTo());
+	        String vendor = lic.getVendor().getVendorName();
+
+	        if (daysLeft < 0) {
+	            totalExpired++;
+	        } else if (daysLeft <= 31) {
+	            totalExpiring++;
+	            vendorExpiring.merge(vendor, 1, Integer::sum);
+	        }
+	    }
+
+	    if (totalExpired == 0 && totalExpiring == 0) {
+	        return "All licenses are compliant. No risks detected for this period.";
+	    }
+
+	    chat.append("⚠️ Compliance risks detected.\n\n");
+
+	    if (totalExpired > 0) {
+	        chat.append("• ")
+	            .append(totalExpired)
+	            .append(" licenses are already expired and need immediate renewal.\n");
+	    }
+
+	    if (totalExpiring > 0) {
+	        chat.append("• ")
+	            .append(totalExpiring)
+	            .append(" licenses are expiring soon:\n");
+
+	        vendorExpiring.forEach((vendor, count) ->
+	            chat.append("   - ")
+	                .append(vendor)
+	                .append(": ")
+	                .append(count)
+	                .append(" license(s)\n")
+	        );
+	    }
+
+	    chat.append("\nRecommended actions:\n");
+	    chat.append("• Prioritize renewal of expired and soon-to-expire licenses.\n");
+	    chat.append("• Contact vendors with highest expiring counts.\n");
+	    chat.append("• Review license usage before renewal.\n");
+
+	    return chat.toString();
+	}
+
+}

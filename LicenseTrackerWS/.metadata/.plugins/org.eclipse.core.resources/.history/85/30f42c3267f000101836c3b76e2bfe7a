@@ -1,0 +1,5 @@
+package com.prodapt.licencetracker.ai.controller;
+
+public class AISummaryController {
+
+}

@@ -1,0 +1,54 @@
+package com.prodapt.licencetracker.ai.controller;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestTemplate;
+
+import com.prodapt.licencetracker.license.entity.License;
+import com.prodapt.licencetracker.license.repository.LicenseRepository;
+
+@RestController
+@RequestMapping("/api/ai")
+public class AiRiskController {
+
+    @Autowired
+    private LicenseRepository licenseRepository;
+
+    @Autowired
+    private RestTemplate restTemplate;
+
+    @GetMapping("/risk")
+    public List<Map<String, Object>> getLicenseRisks() {
+
+        List<License> licenses = licenseRepository.findAll();
+        List<Map<String, Object>> risks = new ArrayList<>();
+
+        for (License lic : licenses) {
+
+            Map<String, Object> payload = Map.of(
+                "software_name", lic.getSoftwareName(),
+                "current_version", "1.0",        // optional
+                "latest_version", "1.0",         // optional
+                "expiry_date", lic.getValidTo().toString(),
+                "vendor", lic.getVendor().getVendorName()
+            );
+
+            Map response = restTemplate.postForObject(
+                "http://localhost:8000/predict-risk",
+                payload,
+                Map.class
+            );
+
+            risks.add(response);
+        }
+
+        return risks;
+    }
+}
+

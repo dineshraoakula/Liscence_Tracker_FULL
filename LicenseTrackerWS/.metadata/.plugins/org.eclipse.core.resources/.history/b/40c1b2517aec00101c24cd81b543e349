@@ -1,0 +1,39 @@
+package com.prodapt.licencetracker.audit.controller;
+
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import com.prodapt.licencetracker.audit.entity.AuditLog;
+import com.prodapt.licencetracker.audit.service.AuditService;
+
+@RestController
+@RequestMapping("/api/audit")
+@CrossOrigin
+public class AuditController {
+
+    @Autowired
+    private AuditService service;
+
+    // GET all audit logs
+    @GetMapping("/api/reports/audit/audit")
+    public List<AuditLog> getAllLogs() {
+        return service.getAllLogs();
+    }
+
+    // GET logs for an entity
+    @GetMapping("/entity/{entityType}/{entityId}")
+    public List<AuditLog> getLogsForEntity(
+            @PathVariable String entityType,
+            @PathVariable String entityId) {
+
+        return service.getLogsForEntity(entityType, entityId);
+    }
+
+    // GET logs by user
+    @GetMapping("/user/{userId}")
+    public List<AuditLog> getLogsByUser(@PathVariable Integer userId) {
+        return service.getLogsByUser(userId);
+    }
+}

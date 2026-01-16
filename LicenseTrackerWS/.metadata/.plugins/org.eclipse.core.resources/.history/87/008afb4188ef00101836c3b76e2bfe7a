@@ -1,0 +1,98 @@
+package com.prodapt.licencetracker.security;
+
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import com.prodapt.licencetracker.security.jwt.JwtAuthenticationFilter;
+
+@Configuration
+public class SecurityConfig {
+
+    @Autowired
+    private JwtAuthenticationFilter jwtFilter;
+
+    @Bean
+    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+
+        http
+            // ✅ SPRING SECURITY 6 CORS CONFIG
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+
+            // ❌ CSRF not needed for JWT
+            .csrf(csrf -> csrf.disable())
+
+            .authorizeHttpRequests(auth -> auth
+
+                // 🔓 Public endpoints
+                .requestMatchers("/api/auth/**").permitAll()
+                .requestMatchers(
+                        "/v3/api-docs/**",
+                        "/swagger-ui/**",
+                        "/swagger-ui.html"
+                ).permitAll()
+
+                // 👑 Admin-only
+                .requestMatchers("/api/devices/*/decommission").hasRole("ADMIN")
+                .requestMatchers("/api/users/**").hasRole("ADMIN")
+
+                // 👀 Admin + Auditor
+                .requestMatchers(
+                        "/api/alerts/**",
+                        "/api/dashboard/**",
+                        "/api/reports/**"
+                ).hasAnyRole("ADMIN", "AUDITOR")
+                
+                .requestMatchers(HttpMethod.GET,
+                	    "/api/devices/**",
+                	    "/api/licenses/**"
+                	).hasAnyRole("ADMIN", "ENGINEER", "AUDITOR")
+
+                // 🧑‍🔧 Engineer + Admin
+                .requestMatchers(
+                        "/api/devices/**",
+                        "/api/licenses/**",
+                        "/api/assignments/**",
+                        "/api/software/**"
+                ).hasAnyRole("ADMIN", "ENGINEER")
+
+                .anyRequest().authenticated()
+            )
+
+            // 🔐 JWT filter
+            .addFilterBefore(
+                jwtFilter,
+                UsernamePasswordAuthenticationFilter.class
+            );
+
+        return http.build();
+    }
+
+    // ✅ REQUIRED FOR REACT (CORS)
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(List.of("http://localhost:3000"));
+        configuration.setAllowedMethods(
+                List.of("GET", "POST", "PUT", "DELETE", "OPTIONS")
+        );
+        configuration.setAllowedHeaders(List.of("*"));
+        configuration.setAllowCredentials(true);
+
+        UrlBasedCorsConfigurationSource source =
+                new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+
+        return source;
+    }
+}

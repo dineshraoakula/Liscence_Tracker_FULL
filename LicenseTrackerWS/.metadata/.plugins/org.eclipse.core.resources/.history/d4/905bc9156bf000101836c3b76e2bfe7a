@@ -1,0 +1,84 @@
+package com.prodapt.licencetracker.ai.service;
+
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.stereotype.Service;
+
+import com.prodapt.licencetracker.assignment.entity.Assignment;
+import com.prodapt.licencetracker.license.entity.License;
+
+@Service
+public class AISummaryService {
+
+    public String generateSummary(
+            List<License> licenses,
+            List<Assignment> assignments
+    ) {
+
+        Map<String, Integer> expired = new HashMap<>();
+        Map<String, Integer> expiring = new HashMap<>();
+        Map<String, Integer> nearingCapacity = new HashMap<>();
+
+        LocalDate today = LocalDate.now();
+
+        for (License lic : licenses) {
+
+        	String location = lic.getVendor().getVendorName();
+ // adjust if needed
+
+            // Expired / Expiring
+            if (lic.getValidTo() != null) {
+                if (lic.getValidTo().isBefore(today)) {
+                    expired.merge(location, 1, Integer::sum);
+                } else if (lic.getValidTo().isBefore(today.plusDays(30))) {
+                    expiring.merge(location, 1, Integer::sum);
+                }
+            }
+
+            // Capacity
+            long used =
+                    assignments.stream()
+                            .filter(a ->
+                                    a.getLicense().getLicenseKey()
+                                            .equals(lic.getLicenseKey()))
+                            .count();
+
+            if (lic.getMaxUsage() != null &&
+                used >= lic.getMaxUsage() * 0.8) {
+
+                nearingCapacity.merge(location, 1, Integer::sum);
+            }
+        }
+
+        // Build readable summary
+        StringBuilder summary = new StringBuilder();
+
+        expired.forEach((loc, count) ->
+            summary.append(loc)
+                   .append(": ")
+                   .append(count)
+                   .append(" expired licenses\n")
+        );
+
+        expiring.forEach((loc, count) ->
+            summary.append(loc)
+                   .append(": ")
+                   .append(count)
+                   .append(" expiring licenses\n")
+        );
+
+        nearingCapacity.forEach((loc, count) ->
+            summary.append(loc)
+                   .append(": ")
+                   .append(count)
+                   .append(" nearing capacity\n")
+        );
+
+        return summary.length() == 0
+                ? "No compliance risks found."
+                : summary.toString();
+    }
+}

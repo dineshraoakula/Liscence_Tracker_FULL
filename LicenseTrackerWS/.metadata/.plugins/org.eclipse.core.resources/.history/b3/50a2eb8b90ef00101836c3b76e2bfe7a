@@ -1,0 +1,50 @@
+package com.prodapt.licencetracker.ai.dto;
+
+public class LicenseRiskRequestDTO {
+
+    private String software_name;
+    private String current_version;
+    private String latest_version;
+    private String expiry_date;
+    private String vendor;
+
+    public String getSoftware_name() {
+        return software_name;
+    }
+
+    public void setSoftware_name(String software_name) {
+        this.software_name = software_name;
+    }
+
+    public String getCurrent_version() {
+        return current_version;
+    }
+
+    public void setCurrent_version(String current_version) {
+        this.current_version = current_version;
+    }
+
+    public String getLatest_version() {
+        return latest_version;
+    }
+
+    public void setLatest_version(String latest_version) {
+        this.latest_version = latest_version;
+    }
+
+    public String getExpiry_date() {
+        return expiry_date;
+    }
+
+    public void setExpiry_date(String expiry_date) {
+        this.expiry_date = expiry_date;
+    }
+
+    public String getVendor() {
+        return vendor;
+    }
+
+    public void setVendor(String vendor) {
+        this.vendor = vendor;
+    }
+}

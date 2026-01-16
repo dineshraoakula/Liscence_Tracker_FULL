@@ -1,0 +1,158 @@
+package com.prodapt.licencetracker.ai.service;
+
+import java.time.LocalDate;
+import java.time.Month;
+import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.stereotype.Service;
+
+import com.prodapt.licencetracker.ai.dto.AISummaryRequestDTO;
+import com.prodapt.licencetracker.assignment.entity.Assignment;
+import com.prodapt.licencetracker.device.entity.Device;
+import com.prodapt.licencetracker.license.entity.License;
+
+@Service
+public class AISummaryService {
+
+    public String generateSummary(
+            List<License> licenses,
+            List<Assignment> assignments,
+            AISummaryRequestDTO request
+    ) {
+
+        // 🔹 Detect query type
+        boolean isDaysQuery = request.getMonth() == null;
+        Integer daysWindow = isDaysQuery
+                ? Integer.parseInt(request.getPrompt())
+                : null;
+
+        int monthNumber = 0;
+        if (!isDaysQuery) {
+            monthNumber = Month
+                    .valueOf(request.getMonth().toUpperCase())
+                    .getValue();
+        }
+
+        Map<String, Integer> expiringByLocation = new HashMap<>();
+        Map<String, Integer> expiredByLocation = new HashMap<>();
+        Map<String, Integer> nearCapacityByLocation = new HashMap<>();
+        Map<String, StringBuilder> licenseDetailsByLocation = new HashMap<>();
+
+
+        LocalDate today = LocalDate.now();
+
+        for (Assignment a : assignments) {
+
+            License lic = a.getLicense();
+            Device dev = a.getDevice();
+            String location = dev.getLocation();
+
+            if (lic.getValidTo() == null) continue;
+
+            LocalDate expiry = lic.getValidTo();
+            long daysLeft = ChronoUnit.DAYS.between(today, expiry);
+
+            // 🔸 DAYS-based filter
+            if (isDaysQuery) {
+                if (daysLeft < 0 || daysLeft > daysWindow) continue;
+            }
+            // 🔸 MONTH-based filter
+            else {
+                if (expiry.getMonthValue() != monthNumber) continue;
+            }
+         // 🔹 Store license details (for human-readable output)
+            if (daysLeft >= 0) {
+                licenseDetailsByLocation
+                    .computeIfAbsent(location, k -> new StringBuilder())
+                    .append("   ↳ ")
+                    .append(lic.getSoftwareName())
+                    .append(" (")
+                    .append(lic.getLicenseKey())
+                    .append(") expires in ")
+                    .append(daysLeft)
+                    .append(" days\n");
+            }
+
+
+            // 🔹 Expired vs expiring
+            if (daysLeft < 0) {
+                expiredByLocation.merge(location, 1, Integer::sum);
+            } else {
+                expiringByLocation.merge(location, 1, Integer::sum);
+            }
+
+            // 🔹 Capacity check
+            long used = assignments.stream()
+                    .filter(x -> x.getLicense()
+                            .getLicenseKey()
+                            .equals(lic.getLicenseKey()))
+                    .count();
+
+            if (lic.getMaxUsage() != null &&
+                    used >= lic.getMaxUsage() * 0.8) {
+                nearCapacityByLocation.merge(location, 1, Integer::sum);
+            }
+        }
+
+        // 🔹 Build response
+        StringBuilder chat = new StringBuilder();
+
+        if (isDaysQuery) {
+            chat.append("📊 Licenses expiring within ")
+                .append(daysWindow)
+                .append(" days\n\n");
+        } else {
+            chat.append("📊 License Compliance Summary for ")
+                .append(request.getMonth())
+                .append("\n\n");
+        }
+
+        Set<String> locations = new HashSet<>();
+        locations.addAll(expiringByLocation.keySet());
+        locations.addAll(expiredByLocation.keySet());
+        locations.addAll(nearCapacityByLocation.keySet());
+
+        if (locations.isEmpty()) {
+            return isDaysQuery
+                    ? "No licenses are expiring within " + daysWindow + " days."
+                    : "All licenses are compliant for " + request.getMonth() + ". No risks detected.";
+        }
+
+        for (String loc : locations) {
+            chat.append(loc).append(":\n");
+
+            if (expiringByLocation.containsKey(loc)) {
+                chat.append(" • ")
+                    .append(expiringByLocation.get(loc))
+                    .append(" expiring licenses\n");
+
+                if (licenseDetailsByLocation.containsKey(loc)) {
+                    chat.append(
+                        licenseDetailsByLocation.get(loc).toString()
+                    );
+                }
+            }
+
+            if (expiringByLocation.containsKey(loc)) {
+                chat.append(" • ")
+                    .append(expiringByLocation.get(loc))
+                    .append(" expiring licenses\n");
+            }
+            if (nearCapacityByLocation.containsKey(loc)) {
+                chat.append(" • ")
+                    .append(nearCapacityByLocation.get(loc))
+                    .append(" nearing capacity\n");
+            }
+            chat.append("\n");
+        }
+
+        chat.append("Recommended action: Prioritize renewals and review capacity at the above locations.");
+
+        return chat.toString();
+    }
+}

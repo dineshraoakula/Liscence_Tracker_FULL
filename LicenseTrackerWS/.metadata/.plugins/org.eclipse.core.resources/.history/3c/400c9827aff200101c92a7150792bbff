@@ -1,0 +1,180 @@
+package com.prodapt.licencetracker.ai.service;
+
+import java.time.LocalDate;
+import java.time.Month;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+
+import org.springframework.stereotype.Service;
+
+import com.prodapt.licencetracker.ai.dto.AISummaryRequestDTO;
+import com.prodapt.licencetracker.assignment.entity.Assignment;
+import com.prodapt.licencetracker.device.entity.Device;
+import com.prodapt.licencetracker.license.entity.License;
+
+@Service
+public class AISummaryService {
+
+    public String generateSummary(
+            List<License> licenses,
+            List<Assignment> assignments,
+            AISummaryRequestDTO request
+    ) {
+
+        String prompt = request.getPrompt() == null ? "" : request.getPrompt().toUpperCase();
+
+        // ===============================
+        // 1️⃣ Detect DAYS-based query
+        // ===============================
+        boolean isDaysQuery = prompt.contains("DAY");
+        Integer daysWindow = null;
+
+        if (isDaysQuery) {
+            String digits = prompt.replaceAll("\\D+", "");
+            if (!digits.isEmpty()) {
+                daysWindow = Integer.parseInt(digits);
+            }
+        }
+
+        // ===============================
+        // 2️⃣ Detect MONTH-based query
+        // ===============================
+        Integer monthNumber = detectMonth(prompt);
+
+        // ===============================
+        // 3️⃣ Detect LOCATION
+        // ===============================
+        String requestedLocation = detectLocation(prompt);
+
+        // ===============================
+        // 4️⃣ Result containers
+        // ===============================
+        Map<String, Integer> expiringByLocation = new HashMap<>();
+        Map<String, Integer> expiredByLocation = new HashMap<>();
+        Map<String, StringBuilder> detailsByLocation = new HashMap<>();
+
+        LocalDate today = LocalDate.now();
+
+        // ===============================
+        // 5️⃣ Main logic
+        // ===============================
+        for (Assignment a : assignments) {
+
+            License lic = a.getLicense();
+            Device dev = a.getDevice();
+
+            if (lic == null || dev == null || lic.getValidTo() == null) continue;
+
+            String location = dev.getLocation();
+            LocalDate expiry = lic.getValidTo();
+            long daysLeft = ChronoUnit.DAYS.between(today, expiry);
+
+            // 🔹 Location filter
+            if (requestedLocation != null &&
+                    !location.equalsIgnoreCase(requestedLocation)) {
+                continue;
+            }
+
+            // 🔹 Days filter
+            if (isDaysQuery && daysWindow != null) {
+                if (daysLeft < 0 || daysLeft > daysWindow) continue;
+            }
+
+            // 🔹 Month filter
+            if (!isDaysQuery && monthNumber != null) {
+                if (expiry.getMonthValue() != monthNumber) continue;
+            }
+
+            // 🔹 Categorize
+            if (daysLeft < 0) {
+                expiredByLocation.merge(location, 1, Integer::sum);
+            } else {
+                expiringByLocation.merge(location, 1, Integer::sum);
+
+                detailsByLocation
+                    .computeIfAbsent(location, k -> new StringBuilder())
+                    .append("   ↳ ")
+                    .append(lic.getSoftwareName())
+                    .append(" (")
+                    .append(lic.getLicenseKey())
+                    .append(") expires in ")
+                    .append(daysLeft)
+                    .append(" days\n");
+            }
+        }
+
+        // ===============================
+        // 6️⃣ Build response
+        // ===============================
+        StringBuilder chat = new StringBuilder();
+
+        if (isDaysQuery && daysWindow != null) {
+            chat.append("📊 Licenses expiring within ")
+                .append(daysWindow)
+                .append(" days\n\n");
+        } else if (monthNumber != null) {
+            chat.append("📊 License Compliance Summary for ")
+                .append(Month.of(monthNumber))
+                .append("\n\n");
+        } else {
+            chat.append("📊 License Compliance Summary\n\n");
+        }
+
+        Set<String> locations = new HashSet<>();
+        locations.addAll(expiringByLocation.keySet());
+        locations.addAll(expiredByLocation.keySet());
+
+        if (locations.isEmpty()) {
+            return isDaysQuery
+                    ? "No licenses are expiring within " + daysWindow + " days."
+                    : "All licenses are compliant. No risks detected.";
+        }
+
+        for (String loc : locations) {
+            chat.append(loc).append(":\n");
+
+            if (expiredByLocation.containsKey(loc)) {
+                chat.append(" • ")
+                    .append(expiredByLocation.get(loc))
+                    .append(" expired licenses\n");
+            }
+
+            if (expiringByLocation.containsKey(loc)) {
+                chat.append(" • ")
+                    .append(expiringByLocation.get(loc))
+                    .append(" expiring licenses\n");
+
+                chat.append(detailsByLocation.get(loc));
+            }
+
+            chat.append("\n");
+        }
+
+        chat.append("Recommended action: Prioritize renewals and review license compliance at the above locations.");
+
+        return chat.toString();
+    }
+
+    // ===============================
+    // 🔹 Helper: Detect month
+    // ===============================
+    private Integer detectMonth(String prompt) {
+        for (Month m : Month.values()) {
+            if (prompt.contains(m.name().substring(0, 3))) {
+                return m.getValue();
+            }
+        }
+        return null;
+    }
+
+    // ===============================
+    // 🔹 Helper: Detect location
+    // ===============================
+    private String detectLocation(String prompt) {
+        if (prompt.contains("HYDERABAD")) return "HYDERABAD";
+        if (prompt.contains("BENGALURU") || prompt.contains("BANGALORE")) return "NAMMABENGALURU";
+        if (prompt.contains("DELHI")) return "DELHI";
+        if (prompt.contains("MUMBAI")) return "MUMBAI";
+        return null;
+    }
+}

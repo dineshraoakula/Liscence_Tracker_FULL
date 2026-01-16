@@ -1,0 +1,5 @@
+package com.prodapt.licencetracker.config;
+
+public class AppConfig {
+
+}

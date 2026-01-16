@@ -1,0 +1,70 @@
+package com.prodapt.licencetracker.security;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+import com.prodapt.licencetracker.security.jwt.JwtAuthenticationFilter;
+
+@Configuration
+public class SecurityConfig {
+
+    @Autowired
+    private JwtAuthenticationFilter jwtFilter;
+
+    @Bean
+    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+
+        http
+            .csrf(csrf -> csrf.disable())
+            .authorizeHttpRequests(auth -> auth
+
+                // 🔓 Public endpoints
+            		.requestMatchers("/api/auth/**").permitAll()
+            		.requestMatchers(
+            			    "/v3/api-docs/**",
+            			    "/swagger-ui/**",
+            			    "/swagger-ui.html"
+            			).permitAll()
+
+
+                // 👑 Admin-only
+            		.requestMatchers("/api/devices/*/decommission").hasRole("ADMIN")
+            		.requestMatchers("/api/users/**").hasRole("ADMIN")
+//                .requestMatchers("/api/alerts/**")
+//                .hasAnyRole("ADMIN", "AUDITOR")
+//                .requestMatchers("/api/dashboard/**")
+//                .hasAnyRole("ADMIN", "AUDITOR")
+                .requestMatchers(
+                	    "/api/alerts/**",
+                	    "/api/dashboard/**",
+                	    "/api/reports/**"
+                	).hasAnyRole("ADMIN", "AUDITOR")
+
+
+                // 🧑‍🔧 Engineer access
+                .requestMatchers(
+                    "/api/devices/**",
+                    "/api/licenses/**",
+                    "/api/assignments/**",
+                    "/api/software/**"
+                ).hasAnyRole("ADMIN", "ENGINEER")
+
+//                // 🧾 Reports (read-only roles)
+//                .requestMatchers("/api/reports/**")
+//                    .hasAnyRole("ADMIN", "AUDITOR")
+
+                // 🔐 Everything else
+                .anyRequest().authenticated()
+            )
+            .addFilterBefore(
+                jwtFilter,
+                UsernamePasswordAuthenticationFilter.class
+            );
+
+        return http.build();
+    }
+}

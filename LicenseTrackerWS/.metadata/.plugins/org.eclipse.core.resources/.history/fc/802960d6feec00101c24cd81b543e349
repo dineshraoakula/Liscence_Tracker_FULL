@@ -1,0 +1,24 @@
+package com.prodapt.licencetracker.alert.scheduler;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+import com.prodapt.licencetracker.alert.service.AlertService;
+
+@Service
+public class AlertScheduler {
+
+    @Autowired
+    private AlertService alertService;
+
+    // Runs daily at midnight
+//    @Scheduled(cron = "0 0 0 * * ?")
+    @Scheduled(cron = "0 * * * * ?")
+
+    public void runDailyAlertChecks() {
+
+        System.out.println("🔔 Running daily alert checks...");
+        alertService.generateAlerts();
+    }
+}

@@ -1,0 +1,43 @@
+package com.prodapt.licencetracker.ai.controller;
+
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import com.prodapt.licencetracker.ai.dto.AISummaryRequestDTO;
+import com.prodapt.licencetracker.ai.dto.AISummaryResponseDTO;
+import com.prodapt.licencetracker.ai.service.AISummaryService;
+import com.prodapt.licencetracker.assignment.entity.Assignment;
+import com.prodapt.licencetracker.assignment.repository.AssignmentRepository;
+import com.prodapt.licencetracker.license.entity.License;
+import com.prodapt.licencetracker.license.repository.LicenseRepository;
+
+@RestController
+@RequestMapping("/api/ai")
+@CrossOrigin
+public class AISummaryController {
+
+    @Autowired
+    private LicenseRepository licenseRepository;
+
+    @Autowired
+    private AssignmentRepository assignmentRepository;
+
+    @Autowired
+    private AISummaryService summaryService;
+
+    @PostMapping("/summary")
+    public AISummaryResponseDTO summarize(
+            @RequestBody AISummaryRequestDTO request
+    ) {
+        List<License> licenses = licenseRepository.findAll();
+        List<Assignment> assignments = assignmentRepository.findAll();
+
+        String summary =
+                summaryService.generateSummary(licenses, assignments, request);
+
+        return new AISummaryResponseDTO(summary);
+    }
+
+}
